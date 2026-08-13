@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { NextIntlClientProvider } from 'next-intl';
 import { getLocale, getMessages } from 'next-intl/server';
 import { Inter } from "next/font/google";
+import localFont from "next/font/local";
 import Script from "next/script";
 import "./globals.css";
 import { ThemeProvider } from "@/hooks/use-theme";
@@ -20,12 +21,29 @@ const inter = Inter({
   subsets: ["latin"],
 });
 
+// Pyros brand typeface — headings and display text only (body copy
+// stays on Inter, per pyros-essencia-oficial.md's primary/secondary
+// font split). Loaded as a local variable font family across the
+// weights the UI actually requests (font-normal/semibold/bold/black)
+// so the browser resolves each `font-heading` element to the closest
+// real weight instead of faux-bolding a single static file.
+const panton = localFont({
+  variable: "--font-panton",
+  display: "swap",
+  src: [
+    { path: "./fonts/Panton.otf", weight: "400", style: "normal" },
+    { path: "./fonts/Panton-SemiBold.otf", weight: "600", style: "normal" },
+    { path: "./fonts/Panton-Bold.otf", weight: "700", style: "normal" },
+    { path: "./fonts/Panton-Black.otf", weight: "900", style: "normal" },
+  ],
+});
+
 export const metadata: Metadata = {
   title: {
-    default: "wacrm",
-    template: "%s — wacrm",
+    default: "Pyros CRM",
+    template: "%s — Pyros CRM",
   },
-  description: "Self-hostable CRM template for WhatsApp.",
+  description: "CRM da Pyros Marketing e Gestão — inbox, pipelines, broadcasts e automações no WhatsApp.",
   robots: {
     index: false,
     follow: false,
@@ -41,7 +59,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#020617",
+  themeColor: "#1a1a1a",
   colorScheme: "dark light",
 };
 
@@ -90,7 +108,7 @@ export default async function RootLayout({
       lang={locale}
       data-theme={DEFAULT_THEME}
       data-mode={DEFAULT_MODE}
-      className={`${inter.variable} h-full antialiased`}
+      className={`${inter.variable} ${panton.variable} h-full antialiased`}
       // The `theme-boot` script below rewrites `data-theme` and
       // `data-mode` on <html> from localStorage before React hydrates,
       // so for any non-default choice the client DOM intentionally
