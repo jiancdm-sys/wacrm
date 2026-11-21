@@ -8,7 +8,18 @@ import {
   type ProviderArgs,
 } from './shared'
 
-const OPENAI_URL = 'https://api.openai.com/v1/chat/completions'
+// OPENAI_BASE_URL permite usar qualquer API compatível com a da OpenAI
+// (ex.: Google Gemini, que tem plano gratuito:
+// https://generativelanguage.googleapis.com/v1beta/openai).
+function envBaseUrl(): string {
+  return (process.env.OPENAI_BASE_URL || '').replace(/\/+$/, '')
+}
+
+/** Modelos de "raciocínio" (Qwen3, DeepSeek R1...) em alguns provedores
+ *  devolvem o pensamento em <think>...</think> antes da resposta. */
+function stripThinking(text: string): string {
+  return text.replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/^[\s\S]*?<\/think>/i, '')
+}
 
 interface OpenAiResponse {
   choices?: { message?: { content?: string } }[]
@@ -24,8 +35,16 @@ interface OpenAiResponse {
  * Returns the raw assistant text + token usage (handoff parsing happens
  * in `generateReply`).
  */
-export async function generateOpenAi(args: ProviderArgs): Promise<ProviderResult> {
+export async function generateOpenAi(
+  args: ProviderArgs,
+  opts: { baseUrl?: string; label?: string } = {},
+): Promise<ProviderResult> {
   const { apiKey, model, systemPrompt, messages, timeoutMs } = args
+  const CUSTOM_BASE = (opts.baseUrl ?? envBaseUrl()).replace(/\/+$/, '')
+  const OPENAI_URL = CUSTOM_BASE
+    ? `${CUSTOM_BASE}/chat/completions`
+    : 'https://api.openai.com/v1/chat/completions'
+  const label = opts.label ?? 'OpenAI'
 
   let res: Response
   try {
@@ -41,7 +60,16 @@ export async function generateOpenAi(args: ProviderArgs): Promise<ProviderResult
           { role: 'system', content: systemPrompt },
           ...mergeConsecutive(messages),
         ],
-        max_completion_tokens: MAX_OUTPUT_TOKENS,
+        // APIs compatíveis nem sempre aceitam max_completion_tokens.
+        ...(CUSTOM_BASE
+          ? { max_tokens: MAX_OUTPUT_TOKENS }
+          : { max_completion_tokens: MAX_OUTPUT_TOKENS }),
+        // Gemini Flash: sem "raciocínio" interno, que consumiria o limite
+        // de tokens da resposta (e deixa a resposta mais rápida). Os
+        // modelos "lite" recusam o parâmetro (400 INVALID_ARGUMENT).
+        ...(CUSTOM_BASE.includes('generativelanguage.googleapis.com') && !/lite/i.test(model)
+          ? { reasoning_effort: 'none' }
+          : {}),
       }),
       signal: AbortSignal.timeout(timeoutMs),
     })
@@ -50,13 +78,14 @@ export async function generateOpenAi(args: ProviderArgs): Promise<ProviderResult
   }
 
   if (!res.ok) {
-    throw await providerHttpError('OpenAI', res)
+    throw await providerHttpError(label, res)
   }
 
   const data = (await res.json().catch(() => null)) as OpenAiResponse | null
-  const text = data?.choices?.[0]?.message?.content
-  if (!text || typeof text !== 'string' || !text.trim()) {
-    throw new AiError('OpenAI returned an empty response.', {
+  const raw = data?.choices?.[0]?.message?.content
+  const text = typeof raw === 'string' ? stripThinking(raw).trim() : ''
+  if (!text) {
+    throw new AiError(`${label} returned an empty response.`, {
       code: 'empty_response',
     })
   }

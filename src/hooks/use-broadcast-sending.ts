@@ -448,6 +448,28 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
         }
       }
 
+      // ── Step 3b: WhatsApp por QR code → fila do servidor ──────────
+      // Contas por QR code não podem disparar tudo de uma vez (risco de
+      // banimento): a campanha vai para a fila do servidor, que envia
+      // uma mensagem por vez com intervalo, horário e limite diário.
+      // Se a rota falhar, NÃO cai no envio rápido pelo navegador.
+      const queueRes = await fetch(`/api/whatsapp/broadcast/${broadcast.id}/queue`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
+      });
+      const queueData = (await queueRes.json().catch(() => ({}))) as {
+        queued?: boolean;
+        error?: string;
+      };
+      if (!queueRes.ok) {
+        throw new Error(queueData.error || 'Não foi possível colocar a campanha na fila.');
+      }
+      if (queueData.queued) {
+        setProgress(100);
+        return broadcast.id;
+      }
+
       // ── Step 4: Fetch recipients back (joined contact) ────────────
       setProgress(30);
       const { data: recipients, error: recipientsFetchError } = await supabase

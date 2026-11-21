@@ -9,6 +9,16 @@
  * instead of a runtime rejection from Meta.
  */
 
+import {
+  isEvolutionNumber,
+  evolutionInstanceName,
+  evoSendText,
+  evoSendMedia,
+  evoSendReaction,
+  renderNumberedMenu,
+} from './evolution-api'
+import { renderTemplateForEvolution } from './evolution-template'
+
 const META_API_VERSION = 'v21.0'
 const META_API_BASE = `https://graph.facebook.com/${META_API_VERSION}`
 
@@ -233,6 +243,15 @@ export async function sendTextMessage(
   args: SendTextMessageArgs
 ): Promise<MetaSendResult> {
   const { phoneNumberId, accessToken, to, text, contextMessageId } = args
+  if (isEvolutionNumber(phoneNumberId)) {
+    return evoSendText({
+      instance: evolutionInstanceName(phoneNumberId),
+      apiKey: accessToken,
+      to,
+      text,
+      quotedId: contextMessageId,
+    })
+  }
   const url = `${META_API_BASE}/${phoneNumberId}/messages`
   const body: Record<string, unknown> = {
     messaging_product: 'whatsapp',
@@ -292,6 +311,18 @@ export async function sendMediaMessage(
 ): Promise<MetaSendResult> {
   const { phoneNumberId, accessToken, to, kind, link, caption, filename, contextMessageId } = args
   if (!link) throw new Error('sendMediaMessage requires a link.')
+  if (isEvolutionNumber(phoneNumberId)) {
+    return evoSendMedia({
+      instance: evolutionInstanceName(phoneNumberId),
+      apiKey: accessToken,
+      to,
+      kind,
+      link,
+      caption,
+      filename,
+      quotedId: contextMessageId,
+    })
+  }
   const url = `${META_API_BASE}/${phoneNumberId}/messages`
 
   // Audio accepts neither caption nor filename per Meta's spec — adding
@@ -387,6 +418,31 @@ export async function sendTemplateMessage(
     messageParams,
     contextMessageId,
   } = args
+
+  if (isEvolutionNumber(phoneNumberId)) {
+    // Sem modelos da Meta por QR code: o modelo vira texto comum.
+    const rendered = renderTemplateForEvolution({
+      template,
+      templateName,
+      bodyParams: (messageParams?.body ?? params ?? []).map(String),
+      headerText: messageParams?.headerText,
+      headerMediaUrl: messageParams?.headerMediaUrl,
+    })
+    const instance = evolutionInstanceName(phoneNumberId)
+    if (rendered.media) {
+      return evoSendMedia({
+        instance,
+        apiKey: accessToken,
+        to,
+        kind: rendered.media.kind,
+        link: rendered.media.url,
+        caption: rendered.text.slice(0, 1024),
+        quotedId: contextMessageId,
+      })
+    }
+    return evoSendText({ instance, apiKey: accessToken, to, text: rendered.text, quotedId: contextMessageId })
+  }
+
   const url = `${META_API_BASE}/${phoneNumberId}/messages`
 
   const templatePayload: Record<string, unknown> = {
@@ -681,6 +737,16 @@ export async function sendReactionMessage(
   args: SendReactionMessageArgs
 ): Promise<MetaSendResult> {
   const { phoneNumberId, accessToken, to, targetMessageId, emoji } = args
+  if (isEvolutionNumber(phoneNumberId)) {
+    return evoSendReaction({
+      instance: evolutionInstanceName(phoneNumberId),
+      apiKey: accessToken,
+      to,
+      targetMessageId,
+      emoji,
+      targetFromMe: false,
+    })
+  }
   const url = `${META_API_BASE}/${phoneNumberId}/messages`
   const response = await fetch(url, {
     method: 'POST',
@@ -793,6 +859,16 @@ export async function sendInteractiveButtons(
         `Interactive button title "${btn.title}" exceeds ${INTERACTIVE_LIMITS.buttonTitleMaxLength} chars.`
       )
     }
+  }
+
+  if (isEvolutionNumber(phoneNumberId)) {
+    return evoSendText({
+      instance: evolutionInstanceName(phoneNumberId),
+      apiKey: accessToken,
+      to,
+      text: renderNumberedMenu({ bodyText, headerText, footerText, options: buttons }),
+      quotedId: contextMessageId,
+    })
   }
 
   const interactive: Record<string, unknown> = {
@@ -920,6 +996,21 @@ export async function sendInteractiveList(
         )
       }
     }
+  }
+
+  if (isEvolutionNumber(phoneNumberId)) {
+    return evoSendText({
+      instance: evolutionInstanceName(phoneNumberId),
+      apiKey: accessToken,
+      to,
+      text: renderNumberedMenu({
+        bodyText,
+        headerText,
+        footerText,
+        options: sections.flatMap((s) => s.rows),
+      }),
+      quotedId: contextMessageId,
+    })
   }
 
   const interactive: Record<string, unknown> = {

@@ -93,7 +93,8 @@ export async function POST(request: Request) {
 
     let maxPer = Number(body.auto_reply_max_per_conversation)
     if (!Number.isFinite(maxPer)) maxPer = 3
-    maxPer = Math.min(20, Math.max(1, Math.floor(maxPer)))
+    // 0 = sem limite (a IA responde sempre nessa conversa).
+    maxPer = Math.min(1000, Math.max(0, Math.floor(maxPer)))
 
     // Handoff routing target for auto-reply. A non-empty string must be a
     // member of this account (else the conversation would be assigned to a

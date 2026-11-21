@@ -137,7 +137,10 @@ export async function PATCH(
       )
     }
 
-    if (!isDryRun()) {
+    // Modelo local (WhatsApp por QR code): não há nada na Meta para editar.
+    const isLocal = String(existing.meta_template_id ?? '').startsWith('local-')
+
+    if (!isDryRun() && !isLocal) {
       const { data: config, error: configError } = await supabase
         .from('whatsapp_config')
         .select('*')
@@ -195,7 +198,7 @@ export async function PATCH(
         footer_text: payload.footer_text ?? null,
         buttons: payload.buttons ?? null,
         sample_values: payload.sample_values ?? null,
-        status: 'PENDING',
+        status: isLocal ? 'APPROVED' : 'PENDING',
         submission_error: null,
         rejection_reason: null,
         last_submitted_at: new Date().toISOString(),
@@ -277,7 +280,11 @@ export async function DELETE(
       return NextResponse.json({ error: 'Template not found.' }, { status: 404 })
     }
 
-    if (existing.meta_template_id && !isDryRun()) {
+    if (
+      existing.meta_template_id &&
+      !String(existing.meta_template_id).startsWith('local-') &&
+      !isDryRun()
+    ) {
       const { data: config, error: configError } = await supabase
         .from('whatsapp_config')
         .select('*')

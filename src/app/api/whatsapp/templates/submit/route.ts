@@ -8,6 +8,7 @@ import {
 } from '@/lib/auth/account'
 import { decrypt } from '@/lib/whatsapp/encryption'
 import { submitMessageTemplate } from '@/lib/whatsapp/meta-api'
+import { isEvolutionNumber } from '@/lib/whatsapp/evolution-api'
 import {
   validateTemplatePayload,
   type TemplatePayload,
@@ -151,6 +152,22 @@ export async function POST(request: Request) {
           },
           { status: 400 },
         )
+      }
+      if (isEvolutionNumber(config.phone_number_id)) {
+        // WhatsApp por QR code: não existe aprovação da Meta. O modelo é
+        // só um texto salvo, pronto para usar em disparos e automações.
+        const { data: row, error: upsertErr } = await upsertTemplateRow(
+          supabase,
+          buildUpsertRow(accountId, userId, payload, {
+            status: 'APPROVED',
+            metaTemplateId: `local-${crypto.randomUUID()}`,
+            submissionError: null,
+          }),
+        )
+        if (upsertErr) {
+          return NextResponse.json({ error: `Falha ao salvar o modelo: ${upsertErr.message}` }, { status: 500 })
+        }
+        return NextResponse.json({ success: true, template: row, dry_run: false })
       }
       if (!config.waba_id) {
         return NextResponse.json(

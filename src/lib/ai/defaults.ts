@@ -1,3 +1,4 @@
+import { calendarContext } from './calendar'
 import type { AiProvider } from './types'
 
 // ============================================================
@@ -54,6 +55,10 @@ export function buildSystemPrompt(args: {
   mode: 'draft' | 'auto_reply'
   /** Knowledge-base excerpts retrieved for the current question. */
   knowledge?: string[]
+  /** Momento de referência (testes). Padrão: agora. */
+  now?: Date
+  /** Agendamentos deste contato (texto pronto), para a IA saber o que já existe. */
+  appointmentsContext?: string
 }): string {
   const { userPrompt, mode, knowledge } = args
   const parts: string[] = [
@@ -68,12 +73,30 @@ export function buildSystemPrompt(args: {
 
   if (mode === 'auto_reply') {
     parts.push(
+      'Scheduling: when the customer has clearly agreed to a specific business day AND time for the meeting, write your normal confirmation message and add, on its own last line, the hidden marker [[AGENDAR YYYY-MM-DD HH:MM]] with that date and time in Brasília time (e.g. [[AGENDAR 2026-11-23 14:00]]). The system removes the marker, creates the calendar event and sends the meeting link and calendar link itself — so do NOT invent or promise a link yourself. Use the marker only once per agreed time, and never for vague answers ("semana que vem", "à tarde") — ask for the exact day and time first.',
+    )
+    parts.push(
       `You are replying automatically with no human in the loop. If you cannot confidently and safely help — the customer explicitly asks for a human, is upset or complaining, or the request needs information you do not have — reply with exactly ${HANDOFF_SENTINEL} and nothing else. A human agent will then take over. Prefer handing off over guessing.`,
     )
   }
 
   if (userPrompt && userPrompt.trim()) {
     parts.push(`Business context and instructions:\n${userPrompt.trim()}`)
+  }
+
+  // Data, hora e feriados: sem isso o modelo sugere "essa semana" numa
+  // sexta à noite ou num feriado.
+  parts.push(
+    `Calendar (use it for anything about dates, days or scheduling):\n${calendarContext(args.now ?? new Date())}`,
+  )
+
+  if (mode === 'auto_reply' && args.appointmentsContext) {
+    parts.push(
+      `Meetings with this customer (source of truth — the conversation history may be outdated):\n${args.appointmentsContext}\n` +
+        'Rules: never book again a meeting that already exists or that was cancelled just because it appears earlier in the conversation; only use [[AGENDAR ...]] when the customer agrees to a new time in their LATEST messages. ' +
+        'To reschedule, simply use [[AGENDAR ...]] with the new time (the old one is replaced automatically). ' +
+        'If the customer asks to cancel the active meeting, confirm the cancellation in your message and add, on its own last line, the hidden marker [[CANCELAR_AGENDAMENTO]]; then offer to book a new time. If there is no active meeting, do not use that marker.',
+    )
   }
 
   if (knowledge && knowledge.length > 0) {

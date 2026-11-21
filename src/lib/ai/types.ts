@@ -60,6 +60,13 @@ export interface GenerateResult {
   text: string
   /** True when the model asked to hand off to a human (auto-reply mode). */
   handoff: boolean
+  /**
+   * Agendamento confirmado pela IA nesta resposta (marca [[AGENDAR ...]]),
+   * em horário de Brasília: "AAAA-MM-DD HH:MM". Null se não houve.
+   */
+  booking?: string | null
+  /** A IA confirmou o cancelamento do agendamento ativo (marca [[CANCELAR_AGENDAMENTO]]). */
+  cancelBooking?: boolean
   /** Provider token usage for this call, or null when unavailable. */
   usage: AiUsage | null
 }

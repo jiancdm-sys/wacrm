@@ -14,5 +14,7 @@ export async function validateAiCredentials(config: AiConfig): Promise<void> {
     config,
     systemPrompt: 'You are a connectivity check. Reply with the single word: OK.',
     messages: [{ role: 'user', content: 'ping' }],
+    // Testa só a chave configurada; a reserva mascararia uma chave inválida.
+    fallback: false,
   })
 }
