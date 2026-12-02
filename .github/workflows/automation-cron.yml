@@ -1,0 +1,22 @@
+name: Automation cron ticks
+
+on:
+  schedule:
+    # A cada 5 minutos. As automações com `wait` e a fila de Broadcasts
+    # dependem disso pra retomar sozinhas — ver docs/automations* e
+    # src/app/api/automations/cron/route.ts.
+    - cron: '*/5 * * * *'
+  workflow_dispatch: {}
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resume pending automations (wait steps)
+        run: |
+          curl -fsS -X GET "https://pyros-crm.vercel.app/api/automations/cron" \
+            -H "x-cron-secret: ${{ secrets.AUTOMATION_CRON_SECRET }}"
+      - name: Broadcast queue tick + appointment reminders
+        run: |
+          curl -fsS -X GET "https://pyros-crm.vercel.app/api/cron/broadcast-tick" \
+            -H "x-cron-secret: ${{ secrets.AUTOMATION_CRON_SECRET }}"
